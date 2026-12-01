@@ -98,8 +98,6 @@ import { useViurShopStore } from './shop'
 import StepperTab from './components/StepperTab.vue'
 import { useCart } from './composables/cart'
 import { useTimeoutFn } from '@vueuse/core'
-import { doesNotExist } from '@vueuse/core'
-console.log(doesNotExist)
 
 const shopStore = useViurShopStore()
 const { removeMessage } = useCart()
