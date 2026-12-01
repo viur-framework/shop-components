@@ -29,7 +29,7 @@
   "dependencies": {
     "@viur/ignite": "^5.1.2",
     "@viur/shoelace": "^1.0.17-v2.20.1",
-    "@vueuse/core": "^15.0.0"
+    "@vueuse/core": "^14.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
