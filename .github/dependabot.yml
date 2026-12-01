@@ -1,0 +1,29 @@
+version: 2
+
+updates:
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+    groups:
+      npm:
+        update-types: ['minor', 'patch']
+        # Pinned on purpose: a release of these can reformat or re-lint the
+        # code and fail CI on its own, so they must not block the group.
+        exclude-patterns:
+          - 'prettier'
+          - 'eslint-plugin-vue'
+
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
+    groups:
+      github-actions:
+        patterns: ['*']
