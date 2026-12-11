@@ -1,105 +1,133 @@
 <template>
-    <sl-tab-group
-        class="viur-shop-order-tabgroup"
-        noScrollControls
-        ref="stepper"
-    >
-        <template v-for="(tab,name) in shopStore.state.tabs">
-            <StepperTab v-show="shopStore.state.currentTab!=='complete'"
-                :tab="name"
-            >
-            </StepperTab>
+  <sl-tab-group
+    ref="stepper"
+    class="viur-shop-order-tabgroup"
+    no-scroll-controls
+    :data-steppervisible="shopStore.state.stepperVisible"
+  >
+    <template v-for="(tab, name) in shopStore.state.tabs">
+      <StepperTab
+        v-show="shopStore.state.stepperVisible"
+        :tab="name"
+      >
+      </StepperTab>
 
-            <sl-tab-panel :name="name">
-                <template v-if="tab?.['loaded']">
+      <sl-tab-panel :name="name">
+        <template v-if="tab?.['loaded']">
+          <!-- Above the step, not next to the navigation errors at its bottom: the shop
+               raises these on its own, the customer has to see them without scrolling. -->
+          <sl-alert
+            v-for="message in cartMessages"
+            :key="message.key"
+            class="viur-shop-cart-message"
+            variant="warning"
+            closable
+            open
+            @sl-after-hide="removeMessage(message.key)"
+          >
+            <sl-icon
+              slot="icon"
+              name="exclamation-triangle"
+            ></sl-icon>
+            {{ $t(message.translation_key, message.translation_variables ?? {}) }}
+          </sl-alert>
+          <component
+            :is="tab['component']"
+            :params="tab['params']"
+          >
+            <template #top_actions="slotProps">
+              <sl-bar class="viur-shop-stepper-bar">
+                <div
+                  v-if="slotProps.left"
+                  :id="slotProps.left"
+                  slot="left"
+                ></div>
+                <div slot="right"></div>
+              </sl-bar>
+            </template>
 
-                    <component :is="tab['component']" :params="tab['params']">
-                      <template #top_actions="slotProps">
-                        <sl-bar class="viur-shop-stepper-bar">
-                          <div v-if="slotProps.left" slot="left" :id="slotProps.left"></div>
-                          <div slot="right">
-                            <span v-if="slotProps.hint" class="hint">{{ slotProps.hint }}</span>
-                            <sl-button
-                              :class="{'action-button-hint':slotProps.hint}"
-                              variant="success"
-                              size="large"
-                              :disabled="active(slotProps)"
-                              @click="nextStep(slotProps)"
-                              :loading="tab['validating']"
-                            >
-                              {{slotProps.nextName}}
-                              <sl-icon slot="suffix" name="chevron-right"></sl-icon>
-                            </sl-button>
-                          </div>
-                        </sl-bar>
-                      </template>
+            <template #[`template_${name}`]>
+              <slot :name="`template_${name}`"></slot>
+            </template>
 
-                      <template #['template_'+name]>
-                        <slot :name="'template_'+name"></slot>
-                      </template>
-
-                      <template v-slot="slotProps">
-                        <sl-bar class="viur-shop-stepper-bar">
-                          <div v-if="slotProps.left" slot="left" :id="slotProps.left"></div>
-                          <div slot="right">
-                            <span v-if="slotProps.hint" class="hint">{{ slotProps.hint }}</span>
-                            <sl-button
-                              :class="{'action-button-hint':slotProps.hint}"
-                              variant="success"
-                              size="large"
-                              :disabled="active(slotProps)"
-                              @click="nextStep(slotProps)"
-                              :loading="tab['validating']"
-                            >
-                              {{slotProps.nextName}}
-                              <sl-icon slot="suffix" name="chevron-right"></sl-icon>
-                            </sl-button>
-                          </div>
-                        </sl-bar>
-                      </template>
-                    </component>
-                </template>
-            </sl-tab-panel>
+            <template #default="slotProps">
+              <sl-alert
+                v-if="shopStore.state.navigationErrors.length"
+                class="viur-shop-navigation-errors"
+                variant="danger"
+                open
+              >
+                <sl-icon
+                  slot="icon"
+                  name="exclamation-octagon"
+                ></sl-icon>
+                <ul>
+                  <li
+                    v-for="message in shopStore.state.navigationErrors"
+                    :key="message"
+                  >
+                    {{ message }}
+                  </li>
+                </ul>
+              </sl-alert>
+              <sl-bar class="viur-shop-stepper-bar">
+                <div
+                  v-if="slotProps.left"
+                  :id="slotProps.left"
+                  slot="left"
+                ></div>
+                <div slot="right">
+                  <component
+                    :is="shopStore.state.stepperActionComponent"
+                    :conf="slotProps"
+                    :tab="tab"
+                  ></component>
+                </div>
+              </sl-bar>
+            </template>
+          </component>
         </template>
-    </sl-tab-group>
+      </sl-tab-panel>
+    </template>
+  </sl-tab-group>
 </template>
 
 <script setup>
-import {reactive, shallowRef, watch, ref, onBeforeMount, onMounted} from 'vue'
-import {useViurShopStore} from './shop'
+import { computed, reactive, shallowRef, watch, ref, onBeforeMount, onMounted } from 'vue'
+import { useViurShopStore } from './shop'
 import StepperTab from './components/StepperTab.vue'
-import { useTimeoutFn  } from '@vueuse/core'
+import { useCart } from './composables/cart'
+import { useTimeoutFn } from '@vueuse/core'
 
 const shopStore = useViurShopStore()
+const { removeMessage } = useCart()
+
+// Notes the shop left on the cart, e.g. about a dropped discount. They stay until the
+// customer closes them; a placed order's cart is history and shows none.
+const cartMessages = computed(() =>
+  shopStore.state.cartRoot?.['is_frozen'] ? [] : (shopStore.state.cartRoot?.['messages'] ?? []),
+)
 const stepper = ref()
 
-
 // Activate Tab if currentTab changes
-watch(()=>shopStore.state.currentTab, (newVal, oldVal)=>{
+watch(
+  () => shopStore.state.currentTab,
+  (newVal, oldVal) => {
     stepper.value.show(shopStore.state.currentTab)
     shopStore.state.tabs[shopStore.state.currentTab]['loaded'] = true
+  },
+)
+
+onMounted(() => {
+  // wait shoelace component is ready
+  stepper.value.updateComplete.then(() => {
+    shopStore.state.tabs[shopStore.state.currentTab]['loaded'] = true
+    stepper.value.show(shopStore.state.currentTab)
+  })
 })
-
-onMounted(()=>{
-    // wait shoelace component is ready
-    stepper.value.updateComplete.then(() => {
-        shopStore.state.tabs[shopStore.state.currentTab]['loaded'] = true
-        stepper.value.show(shopStore.state.currentTab)
-    })
-})
-
-function nextStep(obj){
-  shopStore.tabValidation(obj.nextfunction, shopStore.navigateToNext)
-}
-
-function active(obj){
-  return !obj.activefunction()
-}
-
 </script>
 
 <style scoped>
-
 sl-tab-group {
   flex-grow: 1;
   &::part(base) {
@@ -112,6 +140,7 @@ sl-tab-group {
 
 sl-tab-panel {
   height: 100%;
+  overflow: hidden;
   &::part(base) {
     height: 100%;
     display: flex;
@@ -119,25 +148,35 @@ sl-tab-panel {
   }
 }
 
+.viur-shop-navigation-errors {
+  /* Above the action bar and across the full width: the bar is a left/right
+     layout, and a reason the customer has to read does not belong beside the
+     button that triggered it. */
+  margin-top: var(--shop-leaf-gap, var(--ignt-spacing-small));
+  &::part(message) {
+    padding-block: var(--sl-spacing-small);
+  }
+  & ul {
+    margin: 0;
+    padding-left: var(--sl-spacing-large);
+  }
+}
+
 .viur-shop-stepper-bar {
   margin-top: var(--shop-leaf-gap, var(--ignt-spacing-small));
   justify-self: flex-end;
+  margin-bottom: var(--ignt-spacing-2x-small);
+  @media (max-width: 600px) {
+    & sl-button {
+      width: 100%;
+    }
+    & sl-button::part(base) {
+      min-width: 100%;
+    }
+  }
 }
 
-.hint{
-  border:1px solid var(--sl-color-neutral-200);
-  border-top-left-radius: var(--sl-input-border-radius-medium);
-  border-bottom-left-radius: var(--sl-input-border-radius-medium);
-  background-color: var(--sl-color-neutral-100);
-  color:var(--sl-color-neutral-800);
-  padding: 0 var(--sl-spacing-small);
-  height: auto;
-  min-height: var(--sl-input-height-large);
-  font-size: var(--sl-button-font-size-large);
-  line-height: calc(var(--sl-input-height-large) - var(--sl-input-border-width) * 2);
-}
-.action-button-hint::part(base){
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
+.viur-shop-order-tabgroup[data-steppervisible='false']::part(nav) {
+  visibility: hidden;
 }
 </style>
